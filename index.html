@@ -50,11 +50,58 @@
 
   <div class="toast" id="toast"></div>
 
+  <!-- Bảng chức năng của một thiết bị -->
+  <div class="sheet-backdrop" id="sheet" hidden>
+    <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <header class="sheet-head">
+        <button class="btn ghost" id="sheetBack" title="Quay lại" hidden>←</button>
+        <div class="sheet-title">
+          <h2 id="sheetTitle"></h2>
+          <p class="sub" id="sheetSub"></p>
+        </div>
+        <button class="btn ghost" id="sheetClose" title="Đóng">✕</button>
+      </header>
+
+      <div class="sheet-body" id="sheetMenu">
+        <button class="menu-item" data-action="logs">
+          <span class="menu-icon">📋</span>
+          <span><strong>Nhật ký thiết bị</strong><small>Bật/tắt, mất kết nối, lỗi</small></span>
+        </button>
+        <button class="menu-item" disabled>
+          <span class="menu-icon">⏱️</span>
+          <span><strong>Hẹn giờ</strong><small>Sắp có</small></span>
+        </button>
+        <button class="menu-item" disabled>
+          <span class="menu-icon">✏️</span>
+          <span><strong>Đổi tên nút</strong><small>Sắp có</small></span>
+        </button>
+      </div>
+
+      <div class="sheet-body" id="sheetLogs" hidden>
+        <div class="log-filters">
+          <div class="chips" id="logKinds">
+            <button class="chip active" data-kind="all">Tất cả</button>
+            <button class="chip" data-kind="switch">Bật/tắt</button>
+            <button class="chip" data-kind="conn">Kết nối</button>
+            <button class="chip" data-kind="error">Lỗi</button>
+          </div>
+          <select id="logDays" aria-label="Khoảng thời gian">
+            <option value="1">24 giờ qua</option>
+            <option value="3">3 ngày qua</option>
+            <option value="7">7 ngày qua</option>
+          </select>
+        </div>
+        <div id="logList" class="log-list"></div>
+        <button class="btn" id="logMore" hidden>Tải thêm</button>
+      </div>
+    </section>
+  </div>
+
   <template id="cardTpl">
     <article class="card">
       <div class="card-head">
         <div>
-          <h3 class="name"></h3>
+          <h3><button class="name" type="button" title="Mở chức năng"></button></h3>
           <p class="meta"></p>
         </div>
         <span class="status"></span>

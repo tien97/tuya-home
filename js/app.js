@@ -60,7 +60,9 @@ function renderGrid() {
   list.forEach((dev) => {
     const card = els.tpl.content.firstElementChild.cloneNode(true);
     card.classList.toggle("offline", !dev.online);
-    card.querySelector(".name").textContent = dev.name;
+    const nameBtn = card.querySelector(".name");
+    nameBtn.textContent = dev.name;
+    nameBtn.onclick = () => openSheet(dev.id);
     card.querySelector(".meta").textContent =
       `${dev.room} · ${dev.gangs.length} nút`;
 
@@ -149,6 +151,7 @@ async function load() {
 const login = { box: $("login"), form: $("loginForm"), pw: $("password"), btn: $("btnLogin"), err: $("loginError") };
 
 function showLogin(message = "") {
+  if (!sheet.el.hidden) closeSheet();
   login.err.textContent = message;
   login.box.hidden = false;
   $("main").hidden = true;
@@ -214,6 +217,135 @@ els.search.oninput = (e) => { state.query = e.target.value; renderGrid(); };
 $("btnRefresh").onclick = load;
 $("btnAllOn").onclick = () => setAll(true);
 $("btnAllOff").onclick = () => setAll(false);
+
+/* ---------- Bảng chức năng thiết bị ---------- */
+const sheet = {
+  el: $("sheet"), title: $("sheetTitle"), sub: $("sheetSub"), back: $("sheetBack"),
+  menu: $("sheetMenu"), logs: $("sheetLogs"), list: $("logList"), more: $("logMore"),
+  days: $("logDays"), kinds: $("logKinds"),
+};
+const logState = { deviceId: null, entries: [], cursor: null, kind: "all", loading: false };
+
+function currentDevice() {
+  return state.devices.find((d) => d.id === logState.deviceId);
+}
+
+function openSheet(deviceId) {
+  logState.deviceId = deviceId;
+  const dev = currentDevice();
+  sheet.title.textContent = dev ? dev.name : "Thiết bị";
+  sheet.sub.textContent = dev ? `${dev.room} · ${dev.online ? "Trực tuyến" : "Ngoại tuyến"}` : "";
+  showMenu();
+  sheet.el.hidden = false;
+  document.body.style.overflow = "hidden";
+}
+function closeSheet() {
+  sheet.el.hidden = true;
+  document.body.style.overflow = "";
+}
+function showMenu() {
+  sheet.menu.hidden = false;
+  sheet.logs.hidden = true;
+  sheet.back.hidden = true;
+  const dev = currentDevice();
+  sheet.title.textContent = dev ? dev.name : "Thiết bị";
+}
+function showLogs() {
+  sheet.menu.hidden = true;
+  sheet.logs.hidden = false;
+  sheet.back.hidden = false;
+  sheet.title.textContent = "Nhật ký · " + (currentDevice()?.name || "");
+  loadLogs(true);
+}
+
+const pad = (n) => String(n).padStart(2, "0");
+function dayLabel(t) {
+  const d = new Date(t), today = new Date();
+  const yest = new Date(); yest.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return "Hôm nay";
+  if (d.toDateString() === yest.toDateString()) return "Hôm qua";
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
+function matchKind(e) {
+  const k = logState.kind;
+  if (k === "all") return true;
+  if (k === "conn") return e.kind === "online" || e.kind === "offline";
+  return e.kind === k;
+}
+
+function renderLogs() {
+  const items = logState.entries.filter(matchKind);
+  sheet.list.innerHTML = "";
+  if (!items.length && !logState.loading) {
+    const p = document.createElement("p");
+    p.className = "log-empty";
+    p.textContent = logState.entries.length ? "Không có sự kiện nào thuộc loại này." : "Không có sự kiện nào trong khoảng thời gian này.";
+    sheet.list.appendChild(p);
+  }
+  let lastDay = "";
+  for (const e of items) {
+    const day = dayLabel(e.time);
+    if (day !== lastDay) {
+      const h = document.createElement("div");
+      h.className = "log-day";
+      h.textContent = day;
+      sheet.list.appendChild(h);
+      lastDay = day;
+    }
+    const row = document.createElement("div");
+    row.className = "log-row " + (e.kind === "switch" ? (e.on ? "switch-on" : "switch-off") : e.kind);
+    row.innerHTML = '<span class="log-dot"></span><div class="log-main"><div class="log-text"></div><div class="log-src"></div></div><span class="log-time"></span>';
+    row.querySelector(".log-text").textContent = e.text;
+    row.querySelector(".log-src").textContent = e.source || "";
+    const d = new Date(e.time);
+    row.querySelector(".log-time").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    sheet.list.appendChild(row);
+  }
+  sheet.more.hidden = !logState.cursor;
+}
+
+async function loadLogs(reset) {
+  if (logState.loading) return;
+  if (reset) { logState.entries = []; logState.cursor = null; }
+  logState.loading = true;
+  sheet.more.disabled = true;
+  if (reset) sheet.list.innerHTML = '<p class="log-empty">Đang tải nhật ký…</p>';
+  const id = logState.deviceId;
+  try {
+    const r = await Api.getLogs(id, { days: Number(sheet.days.value), cursor: logState.cursor });
+    if (id !== logState.deviceId) return; // đã chuyển sang thiết bị khác
+    logState.entries.push(...r.logs);
+    logState.cursor = r.nextCursor;
+  } catch (e) {
+    if (e instanceof Api.AuthError) { closeSheet(); return showLogin(e.message); }
+    sheet.list.innerHTML = "";
+    const p = document.createElement("p");
+    p.className = "log-empty";
+    p.textContent = "Không tải được nhật ký: " + e.message;
+    sheet.list.appendChild(p);
+    return;
+  } finally {
+    logState.loading = false;
+    sheet.more.disabled = false;
+  }
+  renderLogs();
+}
+
+sheet.menu.querySelector('[data-action="logs"]').onclick = showLogs;
+sheet.back.onclick = showMenu;
+$("sheetClose").onclick = closeSheet;
+sheet.el.addEventListener("click", (e) => { if (e.target === sheet.el) closeSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.el.hidden) closeSheet(); });
+sheet.more.onclick = () => loadLogs(false);
+sheet.days.onchange = () => loadLogs(true);
+sheet.kinds.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-kind]");
+  if (!b) return;
+  logState.kind = b.dataset.kind;
+  sheet.kinds.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === b));
+  renderLogs();
+});
 
 /* ---------- Tự làm mới trạng thái ----------
  * Bắt thay đổi từ công tắc tay, app Smart Life, Google Home/Gemini.

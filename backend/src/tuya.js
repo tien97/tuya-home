@@ -29,11 +29,15 @@ async function hmacUpper(str, secret) {
   return hex(await crypto.subtle.sign("HMAC", key, enc.encode(str))).toUpperCase();
 }
 
-/** Ghép đường dẫn + query đã sắp xếp theo khoá (Tuya yêu cầu khi ký). */
-export function buildPath(path, query = {}) {
+/**
+ * Ghép đường dẫn + query đã sắp xếp theo khoá (Tuya yêu cầu khi ký).
+ * encode=false: dạng dùng để ký (không mã hoá); encode=true: dạng gửi đi.
+ */
+export function buildPath(path, query = {}, encode = false) {
   const keys = Object.keys(query).filter((k) => query[k] !== undefined && query[k] !== "").sort();
   if (!keys.length) return path;
-  return path + "?" + keys.map((k) => `${k}=${query[k]}`).join("&");
+  const v = (x) => (encode ? encodeURIComponent(String(x)).replace(/%2C/g, ",") : x);
+  return path + "?" + keys.map((k) => `${k}=${v(query[k])}`).join("&");
 }
 
 /** Tạo chữ ký: clientId + [accessToken] + t + nonce + stringToSign */
@@ -79,13 +83,14 @@ export class TuyaClient {
 
   async request(method, path, { query, body } = {}, retried = false) {
     const fullPath = buildPath(path, query);
+    const sendPath = buildPath(path, query, true);
     const bodyStr = body === undefined ? "" : JSON.stringify(body);
     const accessToken = await this.getToken();
     const t = Date.now().toString();
     const sign = await signRequest({
       clientId: this.clientId, secret: this.secret, accessToken, t, method, path: fullPath, body: bodyStr,
     });
-    const res = await this.fetch(this.baseUrl + fullPath, {
+    const res = await this.fetch(this.baseUrl + sendPath, {
       method,
       headers: {
         client_id: this.clientId, access_token: accessToken, sign, t,
@@ -146,6 +151,19 @@ export class TuyaClient {
     return map;
   }
 
+  /**
+   * Nhật ký thiết bị (Tuya lưu khoảng 7 ngày).
+   * type: 1 online, 2 offline, 3 kích hoạt, 4 đặt lại, 6 cập nhật firmware, 7 báo trạng thái, 9 khởi động lại
+   */
+  async getLogs(deviceId, { startTime, endTime, cursor, size = 100 }) {
+    return this.request("GET", `/v1.0/devices/${deviceId}/logs`, {
+      query: {
+        type: "1,2,3,4,6,7,9", start_time: startTime, end_time: endTime,
+        size, query_type: 1, start_row_key: cursor,
+      },
+    });
+  }
+
   async sendCommand(deviceId, code, value) {
     return this.request("POST", `/v1.0/iot-03/devices/${deviceId}/commands`, {
       body: { commands: [{ code, value }] },
@@ -198,4 +216,43 @@ export async function getDevicesForUi(client) {
     }))
     .filter((d) => d.gangs.length > 0)
     .sort((a, b) => a.room.localeCompare(b.room, "vi") || a.name.localeCompare(b.name, "vi"));
+}
+
+/* ---------- Nhật ký: chuyển sang dạng dễ đọc ---------- */
+
+// Nguồn phát sinh sự kiện (event_from) theo Tuya
+const SOURCES = {
+  "1": "Bấm trên công tắc",
+  "2": "App Smart Life",
+  "3": "Google Home / trợ lý ảo",
+  "4": "Trang web này",
+  "5": "Hẹn giờ / tự động",
+  "-1": "Không rõ",
+};
+
+export function toLogEntry(l) {
+  const time = Number(l.event_time);
+  const source = SOURCES[String(l.event_from)] || (l.event_from ? `Nguồn ${l.event_from}` : "");
+  switch (Number(l.event_id)) {
+    case 1: return { time, kind: "online", text: "Kết nối lại" };
+    case 2: return { time, kind: "offline", text: "Mất kết nối" };
+    case 3: return { time, kind: "other", text: "Thiết bị được kích hoạt" };
+    case 4: return { time, kind: "error", text: "Thiết bị bị đặt lại (reset)" };
+    case 6: return { time, kind: "other", text: "Cập nhật firmware" };
+    case 9: return { time, kind: "error", text: "Thiết bị khởi động lại" };
+    case 7: {
+      const code = l.code || "";
+      const val = String(l.value).toLowerCase();
+      if (SWITCH_CODE.test(code) && (val === "true" || val === "false")) {
+        const n = code.match(/_(\d)$/)?.[1];
+        return { time, kind: "switch", on: val === "true",
+          text: (val === "true" ? "Bật" : "Tắt") + (n && n !== "1" ? ` nút ${n}` : ""), source };
+      }
+      if (/fault|alarm|error/i.test(code) && val !== "0" && val !== "false") {
+        return { time, kind: "error", text: `Báo lỗi: ${code} = ${l.value}`, source };
+      }
+      return null; // các thông số khác (đếm ngược, đèn báo...) bỏ qua
+    }
+    default: return null;
+  }
 }

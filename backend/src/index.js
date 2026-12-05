@@ -5,6 +5,7 @@
  *   GET  /api/me                     -> { ok: true, expiresAt }          (cần token)
  *   GET  /api/devices                -> [{ id, name, room, online, gangs }] (cần token)
  *   POST /api/devices/:id/commands   { code: "switch_1", value: true }   (cần token)
+ *   GET  /api/devices/:id/logs?days=1..7&cursor=  -> { logs, nextCursor } (cần token)
  *
  * Bí mật (đặt bằng `npx wrangler secret put <TÊN>`, KHÔNG ghi vào code):
  *   APP_PASSWORD    – mật khẩu đăng nhập trang
@@ -16,7 +17,7 @@
  *   SESSION_DAYS    – số ngày token còn hiệu lực
  */
 
-import { TuyaClient, getDevicesForUi, SWITCH_CODE } from "./tuya.js";
+import { TuyaClient, getDevicesForUi, toLogEntry, SWITCH_CODE } from "./tuya.js";
 
 const enc = new TextEncoder();
 
@@ -141,6 +142,22 @@ export default {
       try {
         const client = new TuyaClient(env, env.__fetch);
         return json(await getDevicesForUi(client), 200, cors);
+      } catch (e) {
+        return json({ error: e.message }, 502, cors);
+      }
+    }
+
+    const logs = pathname.match(/^\/api\/devices\/([A-Za-z0-9]{6,40})\/logs$/);
+    if (logs && request.method === "GET") {
+      const params = new URL(request.url).searchParams;
+      const days = Math.min(7, Math.max(1, Number(params.get("days")) || 1));
+      const cursor = (params.get("cursor") || "").slice(0, 200) || undefined;
+      const endTime = Date.now();
+      try {
+        const client = new TuyaClient(env, env.__fetch);
+        const r = await client.getLogs(logs[1], { startTime: endTime - days * 86400_000, endTime, cursor });
+        const entries = (r.logs || []).map(toLogEntry).filter(Boolean).sort((a, b) => b.time - a.time);
+        return json({ logs: entries, nextCursor: r.has_next ? r.next_row_key : null }, 200, cors);
       } catch (e) {
         return json({ error: e.message }, 502, cors);
       }
