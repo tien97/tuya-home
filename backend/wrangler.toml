@@ -21,3 +21,9 @@ simple = { limit = 5, period = 60 }
 # Cứ 30 phút đồng bộ nhật ký thiết bị từ Tuya vào database D1
 [triggers]
 crons = ["*/30 * * * *"]
+
+# Database D1 lưu nhật ký lâu dài. Chưa ghi database_id: lần deploy đầu
+# Cloudflare tự tạo database "tuya-home-logs" và gắn vào Worker.
+[[d1_databases]]
+binding = "DB"
+database_name = "tuya-home-logs"
