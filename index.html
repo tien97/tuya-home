@@ -23,11 +23,13 @@
   </header>
 
   <div class="login" id="login" hidden>
-    <form class="login-box" id="loginForm">
+    <form class="login-box" id="loginForm" method="post" action="#">
       <span class="logo">⌂</span>
       <h2>Nhà Thông Minh</h2>
       <p class="sub">Nhập mật khẩu để điều khiển thiết bị</p>
-      <input type="password" id="password" placeholder="Mật khẩu" autocomplete="current-password" required />
+      <!-- Tên đăng nhập cố định, ẩn đi: giúp trình duyệt nhận ra form và đề nghị lưu mật khẩu -->
+      <input type="text" name="username" id="username" value="tuya-home" autocomplete="username" class="visually-hidden" tabindex="-1" aria-hidden="true" readonly />
+      <input type="password" name="password" id="password" placeholder="Mật khẩu" autocomplete="current-password" required />
       <button class="btn primary" type="submit" id="btnLogin">Đăng nhập</button>
       <p class="login-error" id="loginError"></p>
     </form>

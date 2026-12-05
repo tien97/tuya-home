@@ -155,7 +155,14 @@ login.form.onsubmit = async (e) => {
   login.btn.textContent = "Đang đăng nhập…";
   login.err.textContent = "";
   try {
-    await Api.login(login.pw.value);
+    const password = login.pw.value;
+    await Api.login(password);
+    // Nhờ trình duyệt lưu mật khẩu (Chrome, Edge hiện hộp thoại "Lưu mật khẩu?")
+    if (window.PasswordCredential) {
+      navigator.credentials
+        .store(new PasswordCredential({ id: "tuya-home", password, name: "Nhà Thông Minh" }))
+        .catch(() => {});
+    }
     hideLogin();
     load();
   } catch (err) {

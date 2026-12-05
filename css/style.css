@@ -123,6 +123,10 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
   background: var(--bg); color: var(--text); font-size: 1rem;
 }
 .login-box input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 .login-error { color: #e04a3a; font-size: .88rem; margin: 0; min-height: 1.2em; }
 
 .empty { text-align: center; color: var(--muted); margin-top: 40px; }
