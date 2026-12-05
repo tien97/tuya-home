@@ -5,7 +5,10 @@
  *   GET  /api/me                     -> { ok: true, expiresAt }          (cần token)
  *   GET  /api/devices                -> [{ id, name, room, online, gangs }] (cần token)
  *   POST /api/devices/:id/commands   { code: "switch_1", value: true }   (cần token)
- *   GET  /api/devices/:id/logs?days=1..7&cursor=  -> { logs, nextCursor } (cần token)
+ *   GET  /api/devices/:id/logs?days=N&cursor=  -> { logs, nextCursor, stored } (cần token)
+ *        days: số ngày (0 = toàn bộ). Có D1 (binding DB) thì đọc từ D1, không thì đọc thẳng Tuya (tối đa 7 ngày).
+ *
+ * Tác vụ định kỳ (cron trong wrangler.toml): đồng bộ nhật ký Tuya -> D1.
  *
  * Bí mật (đặt bằng `npx wrangler secret put <TÊN>`, KHÔNG ghi vào code):
  *   APP_PASSWORD    – mật khẩu đăng nhập trang
@@ -18,6 +21,7 @@
  */
 
 import { TuyaClient, getDevicesForUi, toLogEntry, SWITCH_CODE } from "./tuya.js";
+import { syncDevice, recordCommand, queryLogs } from "./logstore.js";
 
 const enc = new TextEncoder();
 
@@ -150,14 +154,26 @@ export default {
     const logs = pathname.match(/^\/api\/devices\/([A-Za-z0-9]{6,40})\/logs$/);
     if (logs && request.method === "GET") {
       const params = new URL(request.url).searchParams;
-      const days = Math.min(7, Math.max(1, Number(params.get("days")) || 1));
+      const daysParam = Number(params.get("days"));
       const cursor = (params.get("cursor") || "").slice(0, 200) || undefined;
-      const endTime = Date.now();
       try {
         const client = new TuyaClient(env, env.__fetch);
+        if (env.DB) {
+          const days = daysParam > 0 ? Math.min(daysParam, 36500) : 0;
+          // Trang đầu: đồng bộ trước để thấy sự kiện mới nhất
+          if (!cursor) {
+            try { await syncDevice(env.DB, client, logs[1]); }
+            catch (e) { console.log("sync lỗi", logs[1], e.message); }
+          }
+          const r = await queryLogs(env.DB, logs[1], { days, cursor });
+          return json({ ...r, stored: true }, 200, cors);
+        }
+        // Chưa có database: đọc thẳng từ Tuya (tối đa 7 ngày)
+        const days = Math.min(7, Math.max(1, daysParam || 1));
+        const endTime = Date.now();
         const r = await client.getLogs(logs[1], { startTime: endTime - days * 86400_000, endTime, cursor });
         const entries = (r.logs || []).map(toLogEntry).filter(Boolean).sort((a, b) => b.time - a.time);
-        return json({ logs: entries, nextCursor: r.has_next ? r.next_row_key : null }, 200, cors);
+        return json({ logs: entries, nextCursor: r.has_next ? r.next_row_key : null, stored: false }, 200, cors);
       } catch (e) {
         return json({ error: e.message }, 502, cors);
       }
@@ -171,15 +187,35 @@ export default {
       if (!SWITCH_CODE.test(body.code || "") || typeof body.value !== "boolean") {
         return json({ error: "Lệnh không hợp lệ" }, 400, cors);
       }
+      const log = (err) => env.DB
+        ? recordCommand(env.DB, cmd[1], body.code, body.value, err).catch((e) => console.log("ghi log lỗi", e.message))
+        : null;
       try {
         const client = new TuyaClient(env, env.__fetch);
         await client.sendCommand(cmd[1], body.code, body.value);
+        await log(null);
         return json({ success: true }, 200, cors);
       } catch (e) {
+        await log(e.message);
         return json({ error: e.message }, 502, cors);
       }
     }
 
     return json({ error: "Không tìm thấy" }, 404, cors);
+  },
+
+  /** Cron: đồng bộ nhật ký mọi thiết bị từ Tuya vào D1. */
+  async scheduled(event, env, ctx) {
+    if (!env.DB || !env.TUYA_ACCESS_ID || !env.TUYA_ACCESS_SECRET) return;
+    const client = new TuyaClient(env, env.__fetch);
+    const devices = await client.listAllDevices();
+    for (const d of devices) {
+      try {
+        const n = await syncDevice(env.DB, client, d.id);
+        console.log(`Đồng bộ ${d.name || d.id}: ${n} sự kiện mới`);
+      } catch (e) {
+        console.log(`Đồng bộ ${d.name || d.id} lỗi: ${e.message}`);
+      }
+    }
   },
 };

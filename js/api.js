@@ -139,7 +139,7 @@ const Api = (() => {
         return http(`/devices/${encodeURIComponent(deviceId)}/logs?${q}`);
       }
       await delay(300);
-      return { logs: mockLogs(days), nextCursor: null };
+      return { logs: mockLogs(days || 30), nextCursor: null, stored: true };
     },
   };
 
@@ -150,7 +150,7 @@ const Api = (() => {
     let t = Date.now() - 5 * 60_000;
     const end = Date.now() - days * 86400_000;
     let on = true;
-    for (let i = 0; t > end && i < 60; i++) {
+    for (let i = 0; t > end && i < 200; i++) {
       const r = (i * 7919) % 100;
       if (r < 8) logs.push({ time: t, kind: "offline", text: "Mất kết nối" }, { time: t - 1, kind: "online", text: "Kết nối lại" });
       else if (r < 11) logs.push({ time: t, kind: "error", text: "Thiết bị khởi động lại" });

@@ -271,6 +271,7 @@ function matchKind(e) {
   const k = logState.kind;
   if (k === "all") return true;
   if (k === "conn") return e.kind === "online" || e.kind === "offline";
+  if (k === "switch") return e.kind === "switch" || e.kind === "command";
   return e.kind === k;
 }
 
@@ -317,6 +318,9 @@ async function loadLogs(reset) {
     if (id !== logState.deviceId) return; // đã chuyển sang thiết bị khác
     logState.entries.push(...r.logs);
     logState.cursor = r.nextCursor;
+    const note = $("logNote");
+    note.hidden = r.stored !== false;
+    note.textContent = "Chưa có database lưu trữ: chỉ xem được tối đa 7 ngày gần nhất.";
   } catch (e) {
     if (e instanceof Api.AuthError) { closeSheet(); return showLogin(e.message); }
     sheet.list.innerHTML = "";

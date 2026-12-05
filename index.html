@@ -87,10 +87,14 @@
           </div>
           <select id="logDays" aria-label="Khoảng thời gian">
             <option value="1">24 giờ qua</option>
-            <option value="3">3 ngày qua</option>
             <option value="7">7 ngày qua</option>
+            <option value="30">30 ngày qua</option>
+            <option value="90">3 tháng qua</option>
+            <option value="365">1 năm qua</option>
+            <option value="0">Toàn bộ</option>
           </select>
         </div>
+        <p class="log-note" id="logNote" hidden></p>
         <div id="logList" class="log-list"></div>
         <button class="btn" id="logMore" hidden>Tải thêm</button>
       </div>

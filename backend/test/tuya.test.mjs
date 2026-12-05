@@ -106,7 +106,7 @@ assert.match((await r.json()).error, /Chưa cấu hình TUYA/);
 r = await call("/api/devices/devabc123/logs?days=30");
 assert.equal(r.status, 200);
 let page = await r.json();
-assert.deepEqual(page, { nextCursor: "a+b/c=", logs: [
+assert.deepEqual(page, { stored: false, nextCursor: "a+b/c=", logs: [
   { time: 3000, kind: "offline", text: "Mất kết nối" },
   { time: 2000, kind: "switch", on: false, text: "Tắt", source: "Bấm trên công tắc" },
   { time: 1000, kind: "switch", on: true, text: "Bật", source: "Google Home / trợ lý ảo" },
@@ -114,7 +114,7 @@ assert.deepEqual(page, { nextCursor: "a+b/c=", logs: [
 ] }, "nhật ký: sắp xếp mới nhất trước, bỏ thông số không liên quan");
 r = await call("/api/devices/devabc123/logs?days=1&cursor=" + encodeURIComponent(page.nextCursor));
 page = await r.json();
-assert.deepEqual(page, { nextCursor: null, logs: [{ time: 100, kind: "online", text: "Kết nối lại" }] });
+assert.deepEqual(page, { stored: false, nextCursor: null, logs: [{ time: 100, kind: "online", text: "Kết nối lại" }] });
 r = await call("/api/devices/devabc123/logs", {}, false);
 assert.equal(r.status, 401, "chưa đăng nhập không xem được nhật ký");
 

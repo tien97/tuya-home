@@ -204,6 +204,8 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
 .log-row.online .log-dot { background: var(--ok); }
 .log-row.offline .log-dot { background: #e6a700; }
 .log-row.error .log-dot { background: #e04a3a; }
+.log-row.command .log-dot { background: transparent; border: 2px solid var(--accent); width: 6px; height: 6px; }
+.log-note { margin: 0; font-size: .8rem; color: var(--muted); }
 .log-main { flex: 1; min-width: 0; }
 .log-text { font-weight: 600; font-size: .95rem; }
 .log-row.error .log-text { color: #e04a3a; }
