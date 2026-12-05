@@ -1,6 +1,9 @@
 name = "tuya-home"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
+# Giữ lại các biến đặt trên trang Cloudflare khi tự động triển khai lại
+# (không có dòng này, biến loại "Text" tạo trên dashboard sẽ bị xoá mỗi lần deploy)
+keep_vars = true
 
 [vars]
 ALLOWED_ORIGINS = "https://tien97.github.io,http://localhost:8000"
