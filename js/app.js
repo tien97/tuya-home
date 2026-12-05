@@ -1,4 +1,6 @@
 const state = { devices: [], room: "Tất cả", query: "" };
+// Số lệnh bật/tắt đang gửi: khi > 0 thì tạm dừng tự làm mới để không ghi đè trạng thái
+let pending = 0;
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -93,6 +95,7 @@ async function toggleGang(dev, gang, value, row) {
   const toggle = row.querySelector(".toggle");
   const input = row.querySelector("input");
   toggle.classList.add("busy");
+  pending++;
   input.disabled = true;
   try {
     await Api.setSwitch(dev.id, gang.code, value);
@@ -105,6 +108,7 @@ async function toggleGang(dev, gang, value, row) {
     toast(e.message, true);
   } finally {
     toggle.classList.remove("busy");
+    pending--;
     input.disabled = !dev.online;
     renderSummary();
   }
@@ -115,9 +119,10 @@ async function setAll(value) {
     .filter((d) => d.online)
     .flatMap((d) => d.gangs.filter((g) => g.value !== value).map((g) => [d, g]));
   if (!targets.length) return toast("Không có gì cần thay đổi");
+  pending++;
   const results = await Promise.allSettled(
     targets.map(([d, g]) => Api.setSwitch(d.id, g.code, value).then(() => (g.value = value)))
-  );
+  ).finally(() => pending--);
   const fail = results.filter((r) => r.status === "rejected").length;
   renderGrid();
   toast(fail ? `${fail} thao tác thất bại` : `Đã ${value ? "bật" : "tắt"} ${targets.length} nút`, !!fail);
@@ -209,5 +214,34 @@ els.search.oninput = (e) => { state.query = e.target.value; renderGrid(); };
 $("btnRefresh").onclick = load;
 $("btnAllOn").onclick = () => setAll(true);
 $("btnAllOff").onclick = () => setAll(false);
+
+/* ---------- Tự làm mới trạng thái ----------
+ * Bắt thay đổi từ công tắc tay, app Smart Life, Google Home/Gemini.
+ * Chỉ chạy khi tab đang mở trên màn hình, để không tốn lượt gọi API Tuya. */
+const REFRESH_MS = 20_000;
+let refreshing = false;
+
+async function refresh() {
+  if (refreshing || pending > 0 || document.hidden || !login.box.hidden) return;
+  refreshing = true;
+  try {
+    const list = await Api.getDevices();
+    if (pending > 0) return; // vừa có người bấm trong lúc chờ -> bỏ kết quả cũ
+    if (JSON.stringify(list) !== JSON.stringify(state.devices)) {
+      state.devices = list;
+      renderRooms();
+      renderGrid();
+    }
+    setConn(true);
+  } catch (e) {
+    if (e instanceof Api.AuthError) showLogin(e.message);
+    else setConn(false);
+  } finally {
+    refreshing = false;
+  }
+}
+setInterval(refresh, REFRESH_MS);
+// Quay lại tab / mở lại điện thoại -> cập nhật ngay
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
 start();
