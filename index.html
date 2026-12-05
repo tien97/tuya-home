@@ -18,10 +18,22 @@
     <div class="topbar-actions">
       <span class="conn" id="conn"><span class="dot"></span>Chế độ demo</span>
       <button class="btn ghost" id="btnRefresh" title="Làm mới">⟳</button>
+      <button class="btn ghost" id="btnLogout" title="Đăng xuất" hidden>⏻</button>
     </div>
   </header>
 
-  <main>
+  <div class="login" id="login" hidden>
+    <form class="login-box" id="loginForm">
+      <span class="logo">⌂</span>
+      <h2>Nhà Thông Minh</h2>
+      <p class="sub">Nhập mật khẩu để điều khiển thiết bị</p>
+      <input type="password" id="password" placeholder="Mật khẩu" autocomplete="current-password" required />
+      <button class="btn primary" type="submit" id="btnLogin">Đăng nhập</button>
+      <p class="login-error" id="loginError"></p>
+    </form>
+  </div>
+
+  <main id="main">
     <section class="quick">
       <button class="btn" id="btnAllOn">Bật tất cả</button>
       <button class="btn" id="btnAllOff">Tắt tất cả</button>

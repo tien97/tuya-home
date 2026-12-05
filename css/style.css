@@ -100,6 +100,31 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
 .toggle input:disabled + .slider { cursor: not-allowed; }
 .toggle.busy .slider { opacity: .6; }
 
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { filter: brightness(1.05); color: #fff; }
+.btn:disabled { opacity: .6; cursor: wait; }
+
+/* Đăng nhập */
+.login {
+  position: fixed; inset: 0; z-index: 10; display: grid; place-items: center;
+  background: var(--bg); padding: 20px;
+}
+.login[hidden] { display: none; }
+.login-box {
+  width: 100%; max-width: 340px; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 28px 24px; display: flex; flex-direction: column;
+  gap: 12px; text-align: center; align-items: center;
+}
+.login-box h2 { margin: 4px 0 0; font-size: 1.2rem; }
+.login-box .sub { margin: 0 0 6px; }
+.login-box input, .login-box .btn { width: 100%; }
+.login-box input {
+  padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text); font-size: 1rem;
+}
+.login-box input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.login-error { color: #e04a3a; font-size: .88rem; margin: 0; min-height: 1.2em; }
+
 .empty { text-align: center; color: var(--muted); margin-top: 40px; }
 
 .toast {

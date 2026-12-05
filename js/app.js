@@ -98,6 +98,7 @@ async function toggleGang(dev, gang, value, row) {
     toast(`${gang.name}: ${value ? "BẬT" : "TẮT"}`);
   } catch (e) {
     input.checked = !value; // hoàn tác
+    if (e instanceof Api.AuthError) return showLogin(e.message);
     toast(e.message, true);
   } finally {
     toggle.classList.remove("busy");
@@ -125,8 +126,58 @@ async function load() {
     renderRooms();
     renderGrid();
   } catch (e) {
+    if (e instanceof Api.AuthError) return showLogin(e.message);
     els.summary.textContent = "Không tải được thiết bị";
     toast(e.message, true);
+  }
+}
+
+/* ---------- Đăng nhập ---------- */
+const login = { box: $("login"), form: $("loginForm"), pw: $("password"), btn: $("btnLogin"), err: $("loginError") };
+
+function showLogin(message = "") {
+  login.err.textContent = message;
+  login.box.hidden = false;
+  $("main").hidden = true;
+  $("btnLogout").hidden = true;
+  login.pw.value = "";
+  login.pw.focus();
+}
+function hideLogin() {
+  login.box.hidden = true;
+  $("main").hidden = false;
+  $("btnLogout").hidden = !Api.needsLogin;
+}
+
+login.form.onsubmit = async (e) => {
+  e.preventDefault();
+  login.btn.disabled = true;
+  login.btn.textContent = "Đang đăng nhập…";
+  login.err.textContent = "";
+  try {
+    await Api.login(login.pw.value);
+    hideLogin();
+    load();
+  } catch (err) {
+    login.err.textContent = err.message;
+    login.pw.select();
+  } finally {
+    login.btn.disabled = false;
+    login.btn.textContent = "Đăng nhập";
+  }
+};
+$("btnLogout").onclick = () => {
+  Api.logout();
+  state.devices = [];
+  showLogin("Đã đăng xuất");
+};
+
+async function start() {
+  try {
+    if (await Api.checkSession()) { hideLogin(); load(); }
+    else showLogin();
+  } catch (e) {
+    showLogin(e.message);
   }
 }
 
@@ -138,4 +189,4 @@ $("btnRefresh").onclick = load;
 $("btnAllOn").onclick = () => setAll(true);
 $("btnAllOff").onclick = () => setAll(false);
 
-load();
+start();

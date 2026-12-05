@@ -13,6 +13,7 @@ Mở http://localhost:8000
 Settings → Pages → Source: *Deploy from a branch* → Branch: `main` / `(root)` → Save.
 Trang sẽ có địa chỉ `https://<tên-tài-khoản>.github.io/<tên-repo>/`.
 
-## Nối với Tuya thật
-Xem chú thích đầu file `js/api.js`. Cần một backend riêng giữ Access Secret;
-GitHub Pages chỉ phục vụ file tĩnh nên không chạy được backend.
+## Backend & đăng nhập
+Backend chạy trên Cloudflare Workers, nằm trong thư mục [`backend/`](backend/README.md).
+Khi `API_URL` trong `js/api.js` được đặt, trang sẽ yêu cầu đăng nhập.
+Để trống thì trang chạy demo, không cần đăng nhập.

@@ -14,9 +14,17 @@
  * (code "switch_1", "switch_2"… là mã data point chuẩn của công tắc Tuya)
  */
 const Api = (() => {
+  // Địa chỉ backend Cloudflare Worker, ví dụ "https://tuya-home.ten-ban.workers.dev"
+  // Để trống ("") = chạy demo, không cần đăng nhập.
+  const API_URL = "";
+  // Danh sách thiết bị vẫn là dữ liệu giả cho tới khi làm xong phần Tuya ở backend.
   const USE_MOCK = true;
-  const BASE_URL = "/api";
+  const BASE_URL = API_URL + "/api";
   const STORE_KEY = "tuya-home-demo";
+  const TOKEN_KEY = "tuya-home-token";
+
+  const getToken = () => localStorage.getItem(TOKEN_KEY);
+  const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
   const DEMO_DEVICES = [
     { id: "dev-pk-01", name: "Công tắc phòng khách", room: "Phòng khách", online: true,
@@ -61,17 +69,46 @@ const Api = (() => {
     localStorage.setItem(STORE_KEY, JSON.stringify(list));
   }
 
+  class AuthError extends Error {}
+
   async function http(path, options = {}) {
-    const res = await fetch(BASE_URL + path, {
-      headers: { "Content-Type": "application/json" },
-      ...options,
-    });
-    if (!res.ok) throw new Error(`Lỗi ${res.status}`);
-    return res.json();
+    const headers = { "Content-Type": "application/json" };
+    const token = getToken();
+    if (token) headers.Authorization = "Bearer " + token;
+    let res;
+    try {
+      res = await fetch(BASE_URL + path, { ...options, headers });
+    } catch {
+      throw new Error("Không kết nối được máy chủ");
+    }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== "/login") {
+      setToken(null);
+      throw new AuthError(data.error || "Phiên đăng nhập đã hết hạn");
+    }
+    if (!res.ok) throw new Error(data.error || `Lỗi ${res.status}`);
+    return data;
   }
 
   return {
     isMock: USE_MOCK,
+    needsLogin: !!API_URL,
+    AuthError,
+
+    /** Kiểm tra token đã lưu còn hợp lệ không. */
+    async checkSession() {
+      if (!API_URL) return true;
+      if (!getToken()) return false;
+      try { await http("/me"); return true; }
+      catch (e) { if (e instanceof AuthError) return false; throw e; }
+    },
+
+    async login(password) {
+      const { token } = await http("/login", { method: "POST", body: JSON.stringify({ password }) });
+      setToken(token);
+    },
+
+    logout() { setToken(null); },
 
     async getDevices() {
       if (!USE_MOCK) return http("/devices");
