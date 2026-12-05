@@ -16,7 +16,7 @@
 const Api = (() => {
   // Địa chỉ backend Cloudflare Worker, ví dụ "https://tuya-home.ten-ban.workers.dev"
   // Để trống ("") = chạy demo, không cần đăng nhập.
-  const API_URL = "";
+  const API_URL = "https://tuya-home.trannhattien97.workers.dev";
   // Danh sách thiết bị vẫn là dữ liệu giả cho tới khi làm xong phần Tuya ở backend.
   const USE_MOCK = true;
   const BASE_URL = API_URL + "/api";
