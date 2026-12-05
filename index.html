@@ -12,13 +12,13 @@
       <span class="logo">⌂</span>
       <div>
         <h1>Nhà Thông Minh</h1>
-        <p class="sub" id="summary">Đang tải…</p>
+        <p class="sub" id="summary" aria-live="polite">Đang tải…</p>
       </div>
     </div>
     <div class="topbar-actions">
       <span class="conn" id="conn"><span class="dot"></span>Chế độ demo</span>
-      <button class="btn ghost" id="btnRefresh" title="Làm mới">⟳</button>
-      <button class="btn ghost" id="btnLogout" title="Đăng xuất" hidden>⏻</button>
+      <button class="btn ghost" id="btnRefresh" title="Làm mới" aria-label="Làm mới">⟳</button>
+      <button class="btn ghost" id="btnLogout" title="Đăng xuất" aria-label="Đăng xuất" hidden>⏻</button>
     </div>
   </header>
 
@@ -45,21 +45,36 @@
     <nav class="rooms" id="rooms"></nav>
 
     <section class="grid" id="grid"></section>
-    <p class="empty" id="empty" hidden>Không có thiết bị nào.</p>
+    <div class="empty" id="empty" hidden>
+      <p id="emptyText">Không có thiết bị nào.</p>
+      <button class="btn" id="emptyRetry" type="button">⟳ Thử lại</button>
+    </div>
   </main>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Hộp thoại xác nhận (bật/tắt hàng loạt) -->
+  <div class="sheet-backdrop confirm-backdrop" id="confirm" hidden>
+    <section class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMsg">
+      <h2 id="confirmTitle"></h2>
+      <div id="confirmMsg" class="confirm-msg"></div>
+      <div class="confirm-actions">
+        <button class="btn" id="confirmCancel" type="button">Huỷ</button>
+        <button class="btn primary" id="confirmOk" type="button"></button>
+      </div>
+    </section>
+  </div>
 
   <!-- Bảng chức năng của một thiết bị -->
   <div class="sheet-backdrop" id="sheet" hidden>
     <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
       <header class="sheet-head">
-        <button class="btn ghost" id="sheetBack" title="Quay lại" hidden>←</button>
+        <button class="btn ghost" id="sheetBack" title="Quay lại" aria-label="Quay lại" hidden>←</button>
         <div class="sheet-title">
           <h2 id="sheetTitle"></h2>
           <p class="sub" id="sheetSub"></p>
         </div>
-        <button class="btn ghost" id="sheetClose" title="Đóng">✕</button>
+        <button class="btn ghost" id="sheetClose" title="Đóng" aria-label="Đóng">✕</button>
       </header>
 
       <div class="sheet-body" id="sheetMenu">
@@ -67,14 +82,10 @@
           <span class="menu-icon">📋</span>
           <span><strong>Nhật ký thiết bị</strong><small>Bật/tắt, mất kết nối, lỗi</small></span>
         </button>
-        <button class="menu-item" disabled>
-          <span class="menu-icon">⏱️</span>
-          <span><strong>Hẹn giờ</strong><small>Sắp có</small></span>
-        </button>
-        <button class="menu-item" disabled>
-          <span class="menu-icon">✏️</span>
-          <span><strong>Đổi tên nút</strong><small>Sắp có</small></span>
-        </button>
+        <p class="menu-soon">
+          <strong>Đang phát triển:</strong> Hẹn giờ, Đổi tên nút.
+          Các chức năng này chưa dùng được, sẽ xuất hiện ở đây khi hoàn thành.
+        </p>
       </div>
 
       <div class="sheet-body" id="sheetLogs" hidden>
@@ -95,7 +106,7 @@
           </select>
         </div>
         <p class="log-note" id="logNote" hidden></p>
-        <div id="logList" class="log-list"></div>
+        <div id="logList" class="log-list" aria-live="polite" aria-busy="false"></div>
         <button class="btn" id="logMore" hidden>Tải thêm</button>
       </div>
     </section>
