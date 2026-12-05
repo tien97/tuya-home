@@ -6,7 +6,7 @@
  * - recordCommand(): ghi lại lệnh bật/tắt gửi từ trang web (cả khi thất bại)
  * - queryLogs(): đọc nhật ký từ D1, mới nhất trước, phân trang
  */
-import { toLogEntry } from "./tuya.js";
+import { toLogEntry, gangSuffix } from "./tuya.js";
 
 const TUYA_KEEP_MS = 7 * 86400_000; // Tuya chỉ giữ ~7 ngày
 const OVERLAP_MS = 60 * 60_000;     // lấy chồng 1 giờ để không sót sự kiện đến muộn
@@ -56,11 +56,15 @@ function insertStmt(db, deviceId, raw, entry) {
     );
 }
 
-/** Lấy nhật ký mới của 1 thiết bị từ Tuya và lưu vào D1. Trả về số dòng đã ghi. */
-export async function syncDevice(db, client, deviceId) {
+/**
+ * Lấy nhật ký mới của 1 thiết bị từ Tuya và lưu vào D1. Trả về số dòng đã ghi.
+ * minIntervalMs > 0: bỏ qua nếu vừa đồng bộ trong khoảng đó (tránh gọi Tuya dồn dập khi mở nhật ký liên tục).
+ */
+export async function syncDevice(db, client, deviceId, { minIntervalMs = 0 } = {}) {
   await ensureSchema(db);
   const now = Date.now();
-  const row = await db.prepare("SELECT last_event_time FROM sync_state WHERE device_id = ?").bind(deviceId).first();
+  const row = await db.prepare("SELECT last_event_time, synced_at FROM sync_state WHERE device_id = ?").bind(deviceId).first();
+  if (minIntervalMs > 0 && row && now - row.synced_at < minIntervalMs) return 0;
   const startTime = Math.max(now - TUYA_KEEP_MS, (row?.last_event_time ?? 0) - OVERLAP_MS);
 
   let cursor, saved = 0, maxTime = row?.last_event_time ?? 0;
@@ -90,8 +94,7 @@ export async function syncDevice(db, client, deviceId) {
 /** Ghi lại lệnh bật/tắt gửi từ trang web. error = thông báo lỗi nếu thất bại. */
 export async function recordCommand(db, deviceId, code, value, error) {
   await ensureSchema(db);
-  const n = code.match(/_(\d)$/)?.[1];
-  const what = (value ? "bật" : "tắt") + (n && n !== "1" ? ` nút ${n}` : "");
+  const what = (value ? "bật" : "tắt") + gangSuffix(code);
   const entry = error
     ? { time: Date.now(), kind: "error", text: `Lệnh ${what} từ trang web thất bại: ${error}`, source: "Trang web này" }
     : { time: Date.now(), kind: "command", text: `Gửi lệnh ${what}`, source: "Trang web này" };

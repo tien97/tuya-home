@@ -7,7 +7,7 @@ const els = {
   grid: $("grid"), rooms: $("rooms"), empty: $("empty"), emptyText: $("emptyText"),
   emptyRetry: $("emptyRetry"), summary: $("summary"), search: $("search"),
   toast: $("toast"), conn: $("conn"), tpl: $("cardTpl"),
-  allOn: $("btnAllOn"), allOff: $("btnAllOff"),
+  allOn: $("btnAllOn"), allOff: $("btnAllOff"), refresh: $("btnRefresh"),
 };
 const gangKey = (devId, code) => `${devId}|${code}`;
 
@@ -266,6 +266,22 @@ confirmBox.el.addEventListener("click", (e) => { if (e.target === confirmBox.el)
 
 /* ---------- Bật/tắt hàng loạt ---------- */
 let bulkBusy = false;
+const BULK_CONCURRENCY = 4; // gửi tối đa 4 lệnh cùng lúc để không vượt giới hạn tốc độ của Tuya
+
+/** Như Promise.allSettled nhưng chỉ chạy tối đa `limit` tác vụ cùng lúc; giữ đúng thứ tự kết quả. */
+async function allSettledLimit(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      try { results[i] = { status: "fulfilled", value: await fn(items[i]) }; }
+      catch (reason) { results[i] = { status: "rejected", reason }; }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
 
 function setBulkBusy(busy, keys = []) {
   bulkBusy = busy;
@@ -306,7 +322,7 @@ async function setAll(value) {
   pending++;
   let results;
   try {
-    results = await Promise.allSettled(targets.map(([d, g]) => Api.setSwitch(d.id, g.code, value)));
+    results = await allSettledLimit(targets, BULK_CONCURRENCY, ([d, g]) => Api.setSwitch(d.id, g.code, value));
   } finally {
     pending--;
   }
@@ -339,8 +355,13 @@ async function setAll(value) {
   toast(msg + ".", failed.length > 0 || !synced);
 }
 
+let loading = false;
 async function load() {
+  if (loading) return; // bấm ⟳ liên tục: chỉ 1 yêu cầu, tránh kết quả cũ ghi đè kết quả mới
+  loading = true;
   els.emptyRetry.disabled = true;
+  els.refresh.disabled = true;
+  els.refresh.setAttribute("aria-busy", "true");
   try {
     await syncDevices();
   } catch (e) {
@@ -351,7 +372,10 @@ async function load() {
     showEmpty("Không tải được thiết bị: " + e.message);
     toast(e.message, true);
   } finally {
+    loading = false;
     els.emptyRetry.disabled = false;
+    els.refresh.disabled = false;
+    els.refresh.setAttribute("aria-busy", "false");
   }
 }
 
@@ -359,6 +383,8 @@ async function load() {
 const login = { box: $("login"), form: $("loginForm"), pw: $("password"), btn: $("btnLogin"), err: $("loginError") };
 
 function showLogin(message = "") {
+  clearTimeout(verifyTimer);
+  verifyQueue.clear();
   if (!sheet.el.hidden) closeSheet(false);
   closeConfirm(false);
   login.err.textContent = message;
@@ -423,7 +449,7 @@ function setConn(ok) {
 }
 setConn(null);
 els.search.oninput = (e) => { state.query = e.target.value; renderGrid(); };
-$("btnRefresh").onclick = load;
+els.refresh.onclick = load;
 els.allOn.onclick = () => setAll(true);
 els.allOff.onclick = () => setAll(false);
 
@@ -442,11 +468,19 @@ function currentDevice() {
   return state.devices.find((d) => d.id === logState.deviceId);
 }
 
-function resetLogs() {
+/** Dọn dữ liệu nhật ký (giữ bộ lọc loại sự kiện) và huỷ yêu cầu cũ. */
+function resetLogsData() {
   logReq++;
   logState.entries = [];
   logState.cursor = null;
   logState.loading = false;
+  sheet.note.hidden = true;
+  sheet.more.hidden = true;
+}
+
+/** Dọn toàn bộ khi mở thiết bị khác: dữ liệu + bộ lọc về "Tất cả". */
+function resetLogs() {
+  resetLogsData();
   logState.kind = "all";
   sheet.kinds.querySelectorAll(".chip").forEach((c) => {
     const on = c.dataset.kind === "all";
@@ -454,8 +488,6 @@ function resetLogs() {
     c.setAttribute("aria-pressed", String(on));
   });
   sheet.list.innerHTML = "";
-  sheet.note.hidden = true;
-  sheet.more.hidden = true;
 }
 
 function openSheet(deviceId, trigger) {
@@ -606,16 +638,6 @@ async function loadLogs(reset) {
     }
   }
 }
-/** Dọn dữ liệu nhật ký (giữ nguyên bộ lọc loại sự kiện) và huỷ yêu cầu cũ. */
-function resetLogsData() {
-  logReq++;
-  logState.entries = [];
-  logState.cursor = null;
-  logState.loading = false;
-  sheet.note.hidden = true;
-  sheet.more.hidden = true;
-}
-
 sheet.logsItem.onclick = showLogs;
 sheet.back.onclick = () => { logReq++; showMenu(); sheet.logsItem.focus(); };
 sheet.close.onclick = () => closeSheet();
@@ -661,7 +683,7 @@ const REFRESH_MS = 20_000;
 let refreshing = false;
 
 async function refresh() {
-  if (refreshing || pending > 0 || bulkBusy || verifyQueue.size || document.hidden || !login.box.hidden) return;
+  if (refreshing || loading || pending > 0 || bulkBusy || verifyQueue.size || document.hidden || !login.box.hidden) return;
   refreshing = true;
   try {
     const list = await Api.getDevices();

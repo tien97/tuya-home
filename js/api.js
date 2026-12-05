@@ -68,15 +68,17 @@ const Api = (() => {
 
   class AuthError extends Error {}
 
+  const TIMEOUT_MS = 15_000; // máy chủ gọi Tuya tối đa 10 giây, cộng thêm thời gian mạng
+
   async function http(path, options = {}) {
     const headers = { "Content-Type": "application/json" };
     const token = getToken();
     if (token) headers.Authorization = "Bearer " + token;
     let res;
     try {
-      res = await fetch(BASE_URL + path, { ...options, headers });
-    } catch {
-      throw new Error("Không kết nối được máy chủ");
+      res = await fetch(BASE_URL + path, { ...options, headers, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch (e) {
+      throw new Error(e?.name === "TimeoutError" ? "Máy chủ không phản hồi, thử lại sau" : "Không kết nối được máy chủ");
     }
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && path !== "/login") {
@@ -126,6 +128,7 @@ const Api = (() => {
       if (!dev) throw new Error("Không tìm thấy thiết bị");
       if (!dev.online) throw new Error(`${dev.name} đang ngoại tuyến`);
       const gang = dev.gangs.find((g) => g.code === code);
+      if (!gang) throw new Error("Không tìm thấy nút " + code);
       gang.value = value;
       saveMock(list);
       return { success: true };

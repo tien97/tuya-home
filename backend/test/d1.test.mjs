@@ -70,6 +70,7 @@ assert.equal(count(), 4, "không lưu trùng");
 assert.ok(logCalls[2].start >= NOW - 2 * H - H - 1000, "lần sau chỉ hỏi từ mốc mới nhất - 1 giờ");
 
 // 3. Tuya xoá sự kiện cũ (sau 7 ngày) -> D1 vẫn còn
+DB.sql.exec("UPDATE sync_state SET synced_at = synced_at - 60000"); // lần đồng bộ trước đã cách 1 phút
 tuyaLogs.pumpabc123 = [{ event_id: 7, event_time: NOW - 60_000, event_from: "4", code: "switch_1", value: "false" }];
 let r = await call("/api/devices/pumpabc123/logs?days=0");
 let body = await r.json();
@@ -78,6 +79,11 @@ assert.deepEqual(body.logs.map((l) => l.text), ["Tắt", "Bật", "Kết nối l
   "mở nhật ký: đồng bộ cái mới + giữ cái cũ, mới nhất trước");
 assert.equal(body.logs[0].source, "Trang web này");
 assert.equal(body.logs[1].on, true);
+
+// 3b. Mở lại ngay: không gọi Tuya lần nữa (giãn nhịp 15 giây)
+const before = logCalls.length;
+await call("/api/devices/pumpabc123/logs?days=0");
+assert.equal(logCalls.length, before, "mở nhật ký liên tục không gọi Tuya dồn dập");
 
 // 4. Lọc theo số ngày
 r = await call("/api/devices/pumpabc123/logs?days=1");

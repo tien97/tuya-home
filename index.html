@@ -3,9 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Chỉ cho chạy script/CSS của chính trang này và chỉ gọi tới backend: chặn mã lạ nếu bị chèn -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://tuya-home.trannhattien97.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'" />
+  <meta name="referrer" content="no-referrer" />
   <title>Nhà Thông Minh – Điều khiển công tắc</title>
   <!-- Đổi số ?v= mỗi lần cập nhật CSS/JS để trình duyệt tải bản mới thay vì dùng cache -->
-  <link rel="stylesheet" href="css/style.css?v=20261205-2" />
+  <link rel="stylesheet" href="css/style.css?v=20261205-3" />
 </head>
 <body>
   <header class="topbar">
@@ -126,7 +130,7 @@
     </article>
   </template>
 
-  <script src="js/api.js?v=20261205-2"></script>
-  <script src="js/app.js?v=20261205-2"></script>
+  <script src="js/api.js?v=20261205-3"></script>
+  <script src="js/app.js?v=20261205-3"></script>
 </body>
 </html>

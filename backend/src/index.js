@@ -61,8 +61,9 @@ async function createToken(env) {
   return { token: `${payload}.${sig}`, expiresAt: exp };
 }
 async function verifyToken(token, env) {
-  if (!token || !token.includes(".")) return null;
-  const [payload, sig] = token.split(".");
+  const parts = (token || "").split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1] || token.length > 512) return null;
+  const [payload, sig] = parts;
   try {
     const expected = await sign(payload, env.SESSION_SECRET);
     if (!timingSafeEqual(expected, b64urlDecode(sig))) return null;
@@ -86,12 +87,34 @@ function corsHeaders(request, env) {
   if (allowed.includes(origin)) h["Access-Control-Allow-Origin"] = origin;
   return h;
 }
+const SECURITY_HEADERS = {
+  "Cache-Control": "no-store",            // trạng thái thiết bị / token không được lưu cache
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+};
 function json(data, status, cors) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", ...cors },
+    headers: { "Content-Type": "application/json; charset=utf-8", ...SECURITY_HEADERS, ...cors },
   });
 }
+
+const MAX_BODY = 2048; // byte: lệnh và đăng nhập chỉ cần vài chục byte
+/** Đọc body JSON có giới hạn kích thước; lỗi / quá lớn -> null. */
+async function readJson(request) {
+  const declared = Number(request.headers.get("Content-Length") || 0);
+  if (declared > MAX_BODY) return null;
+  const text = await request.text();
+  if (text.length > MAX_BODY) return null;
+  try {
+    const v = JSON.parse(text);
+    return v && typeof v === "object" ? v : null;
+  } catch {
+    return null;
+  }
+}
+const SYNC_MIN_INTERVAL_MS = 15_000; // mở nhật ký liên tục không gọi Tuya quá 1 lần / 15 giây / thiết bị
 async function requireAuth(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
@@ -107,9 +130,8 @@ async function handleLogin(request, env, cors) {
     if (!success) return json({ error: "Thử quá nhiều lần, vui lòng đợi 1 phút" }, 429, cors);
   }
 
-  let body;
-  try { body = await request.json(); } catch { body = {}; }
-  const password = typeof body.password === "string" ? body.password : "";
+  const body = (await readJson(request)) || {};
+  const password = typeof body.password === "string" ? body.password.slice(0, 256) : "";
 
   const ok = timingSafeEqual(await sha256(password), await sha256(env.APP_PASSWORD));
   if (!ok) {
@@ -162,7 +184,7 @@ export default {
           const days = daysParam > 0 ? Math.min(daysParam, 36500) : 0;
           // Trang đầu: đồng bộ trước để thấy sự kiện mới nhất
           if (!cursor) {
-            try { await syncDevice(env.DB, client, logs[1]); }
+            try { await syncDevice(env.DB, client, logs[1], { minIntervalMs: SYNC_MIN_INTERVAL_MS }); }
             catch (e) { console.log("sync lỗi", logs[1], e.message); }
           }
           const r = await queryLogs(env.DB, logs[1], { days, cursor });
@@ -181,10 +203,9 @@ export default {
 
     const cmd = pathname.match(/^\/api\/devices\/([A-Za-z0-9]{6,40})\/commands$/);
     if (cmd && request.method === "POST") {
-      let body;
-      try { body = await request.json(); } catch { body = {}; }
+      const body = (await readJson(request)) || {};
       // Chỉ cho phép bật/tắt công tắc, không cho gửi lệnh tuỳ ý tới thiết bị
-      if (!SWITCH_CODE.test(body.code || "") || typeof body.value !== "boolean") {
+      if (typeof body.code !== "string" || !SWITCH_CODE.test(body.code) || typeof body.value !== "boolean") {
         return json({ error: "Lệnh không hợp lệ" }, 400, cors);
       }
       const log = (err) => env.DB
@@ -208,7 +229,13 @@ export default {
   async scheduled(event, env, ctx) {
     if (!env.DB || !env.TUYA_ACCESS_ID || !env.TUYA_ACCESS_SECRET) return;
     const client = new TuyaClient(env, env.__fetch);
-    const devices = await client.listAllDevices();
+    let devices;
+    try {
+      devices = await client.listAllDevices();
+    } catch (e) {
+      console.log("Cron: không lấy được danh sách thiết bị:", e.message);
+      return;
+    }
     for (const d of devices) {
       try {
         const n = await syncDevice(env.DB, client, d.id);

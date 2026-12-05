@@ -48,6 +48,27 @@ export async function signRequest({ clientId, secret, accessToken = "", t, metho
 
 // Token được giữ trong bộ nhớ của Worker (hiệu lực ~2 giờ), tránh xin lại mỗi lần
 let tokenCache = { key: "", token: "", expiresAt: 0 };
+// Lần xin token đang chạy: nhiều yêu cầu song song dùng chung, không xin trùng
+let tokenInFlight = null;
+
+const TIMEOUT_MS = 10_000;
+
+/** Gọi Tuya có giới hạn thời gian; luôn trả về JSON dạng { success, code, msg, result }. */
+async function fetchJson(fetchImpl, url, init) {
+  let res;
+  try {
+    res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (e) {
+    const timeout = e?.name === "TimeoutError" || e?.name === "AbortError";
+    throw new Error(timeout ? "Tuya không phản hồi (quá 10 giây)" : "Không kết nối được Tuya: " + e.message);
+  }
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Tuya trả về dữ liệu không hợp lệ (HTTP ${res.status})`);
+  }
+}
 
 export class TuyaClient {
   constructor(env, fetchImpl = fetch) {
@@ -65,13 +86,19 @@ export class TuyaClient {
     if (!force && tokenCache.key === cacheKey && tokenCache.expiresAt > Date.now() + 60_000) {
       return tokenCache.token;
     }
+    if (!tokenInFlight) {
+      tokenInFlight = this.fetchToken(cacheKey).finally(() => { tokenInFlight = null; });
+    }
+    return tokenInFlight;
+  }
+
+  async fetchToken(cacheKey) {
     const path = "/v1.0/token?grant_type=1";
     const t = Date.now().toString();
     const sign = await signRequest({ clientId: this.clientId, secret: this.secret, t, method: "GET", path });
-    const res = await this.fetch(this.baseUrl + path, {
+    const data = await fetchJson(this.fetch, this.baseUrl + path, {
       headers: { client_id: this.clientId, sign, t, sign_method: "HMAC-SHA256" },
     });
-    const data = await res.json();
     if (!data.success) throw new Error(`Tuya từ chối cấp token (${data.code}): ${data.msg}`);
     tokenCache = {
       key: cacheKey,
@@ -90,7 +117,7 @@ export class TuyaClient {
     const sign = await signRequest({
       clientId: this.clientId, secret: this.secret, accessToken, t, method, path: fullPath, body: bodyStr,
     });
-    const res = await this.fetch(this.baseUrl + sendPath, {
+    const data = await fetchJson(this.fetch, this.baseUrl + sendPath, {
       method,
       headers: {
         client_id: this.clientId, access_token: accessToken, sign, t,
@@ -98,7 +125,6 @@ export class TuyaClient {
       },
       body: bodyStr || undefined,
     });
-    const data = await res.json();
     // 1010/1011: token hết hạn hoặc không hợp lệ -> xin token mới và thử lại 1 lần
     if (!data.success && (data.code === 1010 || data.code === 1011) && !retried) {
       await this.getToken(true);
@@ -139,10 +165,11 @@ export class TuyaClient {
         const homes = await this.request("GET", `/v1.0/users/${uid}/homes`);
         for (const home of homes || []) {
           const r = await this.request("GET", `/v1.0/homes/${home.home_id}/rooms`);
-          for (const room of r?.rooms || []) {
+          // Hỏi thiết bị của các phòng song song thay vì lần lượt
+          await Promise.all((r?.rooms || []).map(async (room) => {
             const devs = await this.request("GET", `/v1.0/homes/${home.home_id}/rooms/${room.room_id}/devices`);
             for (const d of devs || []) map[d.id] = room.name;
-          }
+          }));
         }
       } catch {
         // Không có quyền API "nhà/phòng" -> bỏ qua, thiết bị sẽ vào nhóm "Chưa phân phòng"
@@ -176,12 +203,21 @@ export class TuyaClient {
 // switch, switch_1..switch_8 (công tắc, ổ cắm), switch_led (đèn)
 export const SWITCH_CODE = /^switch(_[1-8]|_led)?$/;
 
+/** "switch_2" -> "2"; "switch", "switch_led" -> undefined */
+export const gangNumber = (code) => /_(\d)$/.exec(code || "")?.[1];
+
+/** Phần mô tả nút trong câu nhật ký: "" với nút 1 / công tắc 1 nút, " nút 2" với nút 2… */
+export const gangSuffix = (code) => {
+  const n = gangNumber(code);
+  return n && n !== "1" ? ` nút ${n}` : "";
+};
+
 export function toGangs(status = []) {
   const gangs = status
     .filter((s) => SWITCH_CODE.test(s.code) && typeof s.value === "boolean")
     .sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true }));
   return gangs.map((s) => {
-    const n = s.code.match(/_(\d)$/)?.[1];
+    const n = gangNumber(s.code);
     return {
       code: s.code,
       name: gangs.length === 1 ? "Nguồn" : n ? `Nút ${n}` : s.code === "switch_led" ? "Đèn" : "Nguồn",
@@ -244,9 +280,8 @@ export function toLogEntry(l) {
       const code = l.code || "";
       const val = String(l.value).toLowerCase();
       if (SWITCH_CODE.test(code) && (val === "true" || val === "false")) {
-        const n = code.match(/_(\d)$/)?.[1];
         return { time, kind: "switch", on: val === "true",
-          text: (val === "true" ? "Bật" : "Tắt") + (n && n !== "1" ? ` nút ${n}` : ""), source };
+          text: (val === "true" ? "Bật" : "Tắt") + gangSuffix(code), source };
       }
       if (/fault|alarm|error/i.test(code) && val !== "0" && val !== "false") {
         return { time, kind: "error", text: `Báo lỗi: ${code} = ${l.value}`, source };
