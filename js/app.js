@@ -51,6 +51,9 @@ function renderGrid() {
   const list = visibleDevices();
   els.grid.innerHTML = "";
   els.empty.hidden = list.length > 0;
+  els.empty.textContent = state.devices.length
+    ? "Không có thiết bị nào khớp."
+    : "Chưa có thiết bị nào. Hãy kiểm tra đã liên kết app Smart Life với Cloud Project trên iot.tuya.com.";
 
   list.forEach((dev) => {
     const card = els.tpl.content.firstElementChild.cloneNode(true);
@@ -123,11 +126,16 @@ async function setAll(value) {
 async function load() {
   try {
     state.devices = await Api.getDevices();
+    setConn(true);
     renderRooms();
     renderGrid();
   } catch (e) {
     if (e instanceof Api.AuthError) return showLogin(e.message);
     els.summary.textContent = "Không tải được thiết bị";
+    setConn(false);
+    els.grid.innerHTML = "";
+    els.empty.hidden = false;
+    els.empty.textContent = "Không tải được thiết bị: " + e.message;
     toast(e.message, true);
   }
 }
@@ -189,8 +197,14 @@ async function start() {
 }
 
 /* ---------- Khởi động ---------- */
-els.conn.lastChild.textContent = Api.isMock ? "Chế độ demo" : "Đã kết nối Tuya";
-els.conn.classList.toggle("online", !Api.isMock);
+function setConn(ok) {
+  // ok: true = đã kết nối, false = lỗi, null = đang kết nối
+  els.conn.lastChild.textContent = Api.isMock ? "Chế độ demo"
+    : ok === null ? "Đang kết nối…" : ok ? "Đã kết nối Tuya" : "Lỗi kết nối Tuya";
+  els.conn.classList.toggle("online", !Api.isMock && ok === true);
+  els.conn.classList.toggle("error", !Api.isMock && ok === false);
+}
+setConn(null);
 els.search.oninput = (e) => { state.query = e.target.value; renderGrid(); };
 $("btnRefresh").onclick = load;
 $("btnAllOn").onclick = () => setAll(true);

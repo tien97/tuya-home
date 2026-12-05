@@ -1,18 +1,22 @@
 /**
  * Backend Nhà Thông Minh – Cloudflare Worker
  *
- * Bước 1: đăng nhập.
  *   POST /api/login   { password }  -> { token, expiresAt }
- *   GET  /api/me                     -> { ok: true, expiresAt }   (cần token)
+ *   GET  /api/me                     -> { ok: true, expiresAt }          (cần token)
+ *   GET  /api/devices                -> [{ id, name, room, online, gangs }] (cần token)
+ *   POST /api/devices/:id/commands   { code: "switch_1", value: true }   (cần token)
  *
  * Bí mật (đặt bằng `npx wrangler secret put <TÊN>`, KHÔNG ghi vào code):
  *   APP_PASSWORD    – mật khẩu đăng nhập trang
  *   SESSION_SECRET  – chuỗi ngẫu nhiên dài để ký token. Đổi chuỗi này = đăng xuất mọi thiết bị.
+ *   TUYA_ACCESS_ID, TUYA_ACCESS_SECRET – khoá của Cloud Project trên iot.tuya.com
  *
  * Biến thường (trong wrangler.toml):
  *   ALLOWED_ORIGINS – các địa chỉ giao diện được phép gọi, cách nhau bởi dấu phẩy
  *   SESSION_DAYS    – số ngày token còn hiệu lực
  */
+
+import { TuyaClient, getDevicesForUi, SWITCH_CODE } from "./tuya.js";
 
 const enc = new TextEncoder();
 
@@ -133,7 +137,31 @@ export default {
       return json({ ok: true, expiresAt: session.exp }, 200, cors);
     }
 
-    // (Bước sau) /api/devices, /api/devices/:id/commands – gọi Tuya OpenAPI
+    if (pathname === "/api/devices" && request.method === "GET") {
+      try {
+        const client = new TuyaClient(env, env.__fetch);
+        return json(await getDevicesForUi(client), 200, cors);
+      } catch (e) {
+        return json({ error: e.message }, 502, cors);
+      }
+    }
+
+    const cmd = pathname.match(/^\/api\/devices\/([A-Za-z0-9]{6,40})\/commands$/);
+    if (cmd && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { body = {}; }
+      // Chỉ cho phép bật/tắt công tắc, không cho gửi lệnh tuỳ ý tới thiết bị
+      if (!SWITCH_CODE.test(body.code || "") || typeof body.value !== "boolean") {
+        return json({ error: "Lệnh không hợp lệ" }, 400, cors);
+      }
+      try {
+        const client = new TuyaClient(env, env.__fetch);
+        await client.sendCommand(cmd[1], body.code, body.value);
+        return json({ success: true }, 200, cors);
+      } catch (e) {
+        return json({ error: e.message }, 502, cors);
+      }
+    }
 
     return json({ error: "Không tìm thấy" }, 404, cors);
   },

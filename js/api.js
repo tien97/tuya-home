@@ -1,13 +1,10 @@
 /**
  * Lớp API – hiện tại chạy chế độ DEMO (dữ liệu giả lập, lưu trong localStorage).
  *
- * Sau này để điều khiển công tắc Tuya thật:
- *   1. Viết backend (Node.js/Python) dùng Tuya OpenAPI (Access ID / Secret
- *      lấy từ iot.tuya.com). KHÔNG để Access Secret trong code trình duyệt.
- *   2. Backend cung cấp 2 endpoint:
+ * Khi API_URL được đặt: bắt đăng nhập và lấy thiết bị thật qua backend (thư mục backend/):
  *        GET  /api/devices                  -> danh sách thiết bị
  *        POST /api/devices/:id/commands     body: { code: "switch_1", value: true }
- *   3. Đặt USE_MOCK = false bên dưới.
+ * Khi API_URL để trống: chạy demo với dữ liệu giả.
  *
  * Định dạng thiết bị dùng trong giao diện:
  *   { id, name, room, online, gangs: [{ code: "switch_1", name: "Đèn trần", value: true }] }
@@ -17,8 +14,8 @@ const Api = (() => {
   // Địa chỉ backend Cloudflare Worker, ví dụ "https://tuya-home.ten-ban.workers.dev"
   // Để trống ("") = chạy demo, không cần đăng nhập.
   const API_URL = "https://tuya-home.trannhattien97.workers.dev";
-  // Danh sách thiết bị vẫn là dữ liệu giả cho tới khi làm xong phần Tuya ở backend.
-  const USE_MOCK = true;
+  // true = dùng dữ liệu giả; false = lấy thiết bị thật từ Tuya qua backend
+  const USE_MOCK = !API_URL;
   const BASE_URL = API_URL + "/api";
   const STORE_KEY = "tuya-home-demo";
   const TOKEN_KEY = "tuya-home-token";

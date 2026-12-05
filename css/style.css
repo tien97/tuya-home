@@ -39,6 +39,7 @@ h1 { margin: 0; font-size: 1.15rem; }
 .conn { font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .conn .dot { width: 8px; height: 8px; border-radius: 50%; background: #e6a700; }
 .conn.online .dot { background: var(--ok); }
+.conn.error .dot { background: #e04a3a; }
 
 main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
 

@@ -5,6 +5,9 @@ compatibility_date = "2026-11-01"
 [vars]
 ALLOWED_ORIGINS = "https://tien97.github.io,http://localhost:8000"
 SESSION_DAYS = "30"
+# Trung tâm dữ liệu của Cloud Project Tuya: sg (Singapore), us (Western America),
+# ueaz (Eastern America), eu (Central Europe), weaz (Western Europe), in (India), cn (China)
+TUYA_REGION = "sg"
 
 # Tối đa 5 lần đăng nhập / phút / IP
 [[ratelimits]]

@@ -1,16 +1,22 @@
 # Backend – Cloudflare Worker
 
-Hiện có: đăng nhập bằng mật khẩu (token ký HMAC, hiệu lực 30 ngày, giới hạn 5 lần thử/phút/IP).
-Sắp có: điều khiển công tắc qua Tuya OpenAPI.
+- Đăng nhập bằng mật khẩu (token ký HMAC, hiệu lực 30 ngày, giới hạn 5 lần thử/phút/IP).
+- Điều khiển công tắc qua Tuya Cloud OpenAPI (chỉ cho phép lệnh bật/tắt `switch`, `switch_1..8`, `switch_led`).
 
 | Đường dẫn | Mô tả |
 |---|---|
 | `POST /api/login` `{ "password": "..." }` | Trả về `{ token, expiresAt }` |
 | `GET /api/me` (header `Authorization: Bearer <token>`) | Kiểm tra phiên |
+| `GET /api/devices` | Danh sách công tắc thật từ Tuya |
+| `POST /api/devices/:id/commands` `{ "code": "switch_1", "value": true }` | Bật/tắt một nút |
 
 ## Bí mật cần đặt (không bao giờ ghi vào code / GitHub)
 - `APP_PASSWORD` – mật khẩu đăng nhập trang. Nên dài, khó đoán.
 - `SESSION_SECRET` – chuỗi ngẫu nhiên ≥ 32 ký tự. Đổi chuỗi này = đăng xuất mọi thiết bị.
+- `TUYA_ACCESS_ID`, `TUYA_ACCESS_SECRET` – khoá của Cloud Project trên iot.tuya.com.
+
+Trung tâm dữ liệu Tuya đặt bằng `TUYA_REGION` trong `wrangler.toml`
+(`sg`, `us`, `ueaz`, `eu`, `weaz`, `in`, `cn`).
 
 ## Cách 1 – Triển khai bằng giao diện Cloudflare (không cần cài gì)
 1. Đăng nhập https://dash.cloudflare.com → **Workers & Pages** → **Create** → **Import a repository**.
