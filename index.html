@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nhà Thông Minh – Điều khiển công tắc</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">⌂</span>
+      <div>
+        <h1>Nhà Thông Minh</h1>
+        <p class="sub" id="summary">Đang tải…</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="conn" id="conn"><span class="dot"></span>Chế độ demo</span>
+      <button class="btn ghost" id="btnRefresh" title="Làm mới">⟳</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="quick">
+      <button class="btn" id="btnAllOn">Bật tất cả</button>
+      <button class="btn" id="btnAllOff">Tắt tất cả</button>
+      <input type="search" id="search" placeholder="Tìm thiết bị…" />
+    </section>
+
+    <nav class="rooms" id="rooms"></nav>
+
+    <section class="grid" id="grid"></section>
+    <p class="empty" id="empty" hidden>Không có thiết bị nào.</p>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <template id="cardTpl">
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <h3 class="name"></h3>
+          <p class="meta"></p>
+        </div>
+        <span class="status"></span>
+      </div>
+      <div class="gangs"></div>
+    </article>
+  </template>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

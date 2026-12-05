@@ -1,0 +1,141 @@
+const state = { devices: [], room: "Tất cả", query: "" };
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  grid: $("grid"), rooms: $("rooms"), empty: $("empty"), summary: $("summary"),
+  search: $("search"), toast: $("toast"), conn: $("conn"), tpl: $("cardTpl"),
+};
+
+/* ---------- Thông báo ---------- */
+let toastTimer;
+function toast(msg, isError = false) {
+  els.toast.textContent = msg;
+  els.toast.classList.toggle("error", isError);
+  els.toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2200);
+}
+
+/* ---------- Render ---------- */
+function renderSummary() {
+  const gangs = state.devices.flatMap((d) => d.gangs);
+  const on = gangs.filter((g) => g.value).length;
+  const offline = state.devices.filter((d) => !d.online).length;
+  els.summary.textContent =
+    `${state.devices.length} thiết bị · ${on}/${gangs.length} đang bật` +
+    (offline ? ` · ${offline} ngoại tuyến` : "");
+}
+
+function renderRooms() {
+  const rooms = ["Tất cả", ...new Set(state.devices.map((d) => d.room))];
+  els.rooms.innerHTML = "";
+  rooms.forEach((r) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (r === state.room ? " active" : "");
+    b.textContent = r;
+    b.onclick = () => { state.room = r; renderRooms(); renderGrid(); };
+    els.rooms.appendChild(b);
+  });
+}
+
+function visibleDevices() {
+  const q = state.query.trim().toLowerCase();
+  return state.devices.filter((d) =>
+    (state.room === "Tất cả" || d.room === state.room) &&
+    (!q || d.name.toLowerCase().includes(q) ||
+      d.gangs.some((g) => g.name.toLowerCase().includes(q)))
+  );
+}
+
+function renderGrid() {
+  const list = visibleDevices();
+  els.grid.innerHTML = "";
+  els.empty.hidden = list.length > 0;
+
+  list.forEach((dev) => {
+    const card = els.tpl.content.firstElementChild.cloneNode(true);
+    card.classList.toggle("offline", !dev.online);
+    card.querySelector(".name").textContent = dev.name;
+    card.querySelector(".meta").textContent =
+      `${dev.room} · ${dev.gangs.length} nút`;
+
+    const status = card.querySelector(".status");
+    status.textContent = dev.online ? "Trực tuyến" : "Ngoại tuyến";
+    status.classList.toggle("off", !dev.online);
+
+    const gangsEl = card.querySelector(".gangs");
+    dev.gangs.forEach((g) => {
+      const row = document.createElement("div");
+      row.className = "gang" + (g.value ? " on" : "");
+      row.innerHTML = `
+        <span class="gang-label"><span class="bulb">💡</span><span></span></span>
+        <label class="toggle">
+          <input type="checkbox" ${g.value ? "checked" : ""} ${dev.online ? "" : "disabled"} />
+          <span class="slider"></span>
+        </label>`;
+      row.querySelector(".gang-label span:last-child").textContent = g.name;
+      const input = row.querySelector("input");
+      input.setAttribute("aria-label", `${dev.name} – ${g.name}`);
+      input.onchange = () => toggleGang(dev, g, input.checked, row);
+      gangsEl.appendChild(row);
+    });
+
+    els.grid.appendChild(card);
+  });
+  renderSummary();
+}
+
+/* ---------- Hành động ---------- */
+async function toggleGang(dev, gang, value, row) {
+  const toggle = row.querySelector(".toggle");
+  const input = row.querySelector("input");
+  toggle.classList.add("busy");
+  input.disabled = true;
+  try {
+    await Api.setSwitch(dev.id, gang.code, value);
+    gang.value = value;
+    row.classList.toggle("on", value);
+    toast(`${gang.name}: ${value ? "BẬT" : "TẮT"}`);
+  } catch (e) {
+    input.checked = !value; // hoàn tác
+    toast(e.message, true);
+  } finally {
+    toggle.classList.remove("busy");
+    input.disabled = !dev.online;
+    renderSummary();
+  }
+}
+
+async function setAll(value) {
+  const targets = visibleDevices()
+    .filter((d) => d.online)
+    .flatMap((d) => d.gangs.filter((g) => g.value !== value).map((g) => [d, g]));
+  if (!targets.length) return toast("Không có gì cần thay đổi");
+  const results = await Promise.allSettled(
+    targets.map(([d, g]) => Api.setSwitch(d.id, g.code, value).then(() => (g.value = value)))
+  );
+  const fail = results.filter((r) => r.status === "rejected").length;
+  renderGrid();
+  toast(fail ? `${fail} thao tác thất bại` : `Đã ${value ? "bật" : "tắt"} ${targets.length} nút`, !!fail);
+}
+
+async function load() {
+  try {
+    state.devices = await Api.getDevices();
+    renderRooms();
+    renderGrid();
+  } catch (e) {
+    els.summary.textContent = "Không tải được thiết bị";
+    toast(e.message, true);
+  }
+}
+
+/* ---------- Khởi động ---------- */
+els.conn.lastChild.textContent = Api.isMock ? "Chế độ demo" : "Đã kết nối Tuya";
+els.conn.classList.toggle("online", !Api.isMock);
+els.search.oninput = (e) => { state.query = e.target.value; renderGrid(); };
+$("btnRefresh").onclick = load;
+$("btnAllOn").onclick = () => setAll(true);
+$("btnAllOff").onclick = () => setAll(false);
+
+load();
