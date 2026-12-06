@@ -706,3 +706,8 @@ setInterval(refresh, REFRESH_MS);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
 start();
+
+// Cho phép cài trang lên màn hình chính như ứng dụng (Android/iPhone)
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
